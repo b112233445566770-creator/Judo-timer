@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Judo Pro - Golden Score Edition</title>
+    <style>
+        :root { --gold: #f1c40f; --red: #e74c3c; --green: #2ecc71; --blue: #0033aa; }
+        * { box-sizing: border-box; touch-action: manipulation; font-family: 'Arial Black', sans-serif; }
+        body { background: #000; color: #fff; margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 5px; overflow: hidden; }
+        .top { display: flex; flex: 1; gap: 8px; }
+        #tm-cnt { flex: 1.5; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        #timer { font-size: 100px; line-height: 0.9; transition: color 0.3s; }
+        
+        /* สไตล์พิเศษสำหรับ Golden Score */
+        .is-golden { color: var(--gold) !important; text-shadow: 0 0 20px rgba(241, 196, 15, 0.5); }
+        
+        .card { flex: 1; display: flex; flex-direction: column; border-radius: 10px; padding: 8px; text-align: center; }
+        .white-side { background: #fff; color: #000; }
+        .blue-side { background: var(--blue); color: #fff; }
+        .name-input { background: transparent; border: none; border-bottom: 2px dashed #888; font-size: 1.2rem; text-align: center; width: 100%; margin-bottom: 8px; color: inherit; }
+        .score-row { display: flex; align-items: center; flex: 1; margin-bottom: 4px; gap: 8px; }
+        .btn-score { flex: 2; height: 90%; border: none; border-radius: 6px; font-size: 1.6rem; font-weight: 900; }
+        .score-val { flex: 1; font-size: 1.8rem; font-weight: 900; }
+        .white-side .btn-score { background: var(--blue); color: #fff; }
+        .blue-side .btn-score { background: #fff; color: var(--blue); }
+        .btn-s { background: var(--gold) !important; color: #000 !important; }
+        .t-set { display: flex; gap: 4px; background: #111; padding: 4px; border-radius: 6px; margin-bottom: 5px; align-items: center; }
+        .t-set button { flex: 1; padding: 6px; font-size: 0.7rem; border: none; border-radius: 4px; background: #333; color: #fff; }
+        .t-in { width: 45px; height: 25px; background: #000; border: 1px solid #444; color: #fff; text-align: center; font-size: 0.7rem; }
+        .main-controls { display: flex; gap: 5px; height: 70px; }
+        .start { background: var(--green); flex: 1.5; font-size: 1.5rem; border: none; border-radius: 10px; color: #fff; }
+        .bz-btn { background: #ff4500; flex: 2; font-size: 1.3rem; border-radius: 10px; border: 4px solid #8b0000; color: #fff; }
+        .sub { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+        .sub button { flex: 1; border: none; border-radius: 5px; color: #fff; font-size: 0.7rem; }
+    </style>
+</head>
+<body>
+    <div class="top">
+        <div class="card white-side" id="w-card"><input type="text" class="name-input" value="SHIRO"></div>
+        <div id="tm-cnt"><div id="timer">04:00</div><div id="status" style="font-size:0.8rem">REGULAR</div></div>
+        <div class="card blue-side" id="b-card"><input type="text" class="name-input" value="AO"></div>
+    </div>
+    <div class="t-set">
+        <button onclick="st(120)">2m</button><button onclick="st(180)">3m</button><button onclick="st(240)">4m</button>
+        <input type="number" id="c-tm" class="t-in" placeholder="Min" onchange="st(this.value*60)">
+        <span style="font-size:0.6rem">min</span>
+    </div>
+    <div class="main-controls">
+        <button class="start" onclick="toggle()" id="sBtn">START</button>
+        <button class="bz-btn" onmousedown="bz(1)" onmouseup="bz(0)" ontouchstart="bz(1)" ontouchend="bz(0)">BUZZER</button>
+        <div class="sub"><button style="background:#444" onclick="undo()">UNDO</button><button style="background:var(--red)" onclick="location.reload()">RESET</button></div>
+    </div>
+<script>
+    let time = 240, run = false, gs = false, inv, history = [], audio, mO, sO, s = {w:{i:0,w:0,y:0,s:0},b:{i:0,w:0,y:0,s:0}};
+    const types = ['i','w','y','s'];
+    
+    ['w','b'].forEach(p => {
+        types.forEach(t => {
+            const row = document.createElement('div'); row.className = 'score-row';
+            const btn = `<button class="btn-score ${t=='s'?'btn-s':''}" onclick="add('${p}','${t}')">${t.toUpperCase()}</button>`;
+            const val = `<div id="${p}-${t}-val" class="score-val">0</div>`;
+            row.innerHTML = p == 'w' ? btn + val : val + btn;
+            document.getElementById(p + '-card').appendChild(row);
+        });
+    });
+
+    function bz(on) {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+        if (on) {
+            if (run) stop();
+            mO = audio.createOscillator(); sO = audio.createOscillator(); let g = audio.createGain(), d = audio.createWaveShaper();
+            d.curve = new Float32Array(44100).map((_, i) => { let x = i * 2 / 44100 - 1; return (3+400)*x*20*(Math.PI/180)/(Math.PI+400*Math.abs(x)) });
+            mO.type = 'sawtooth'; mO.frequency.value = 80; sO.type = 'square'; sO.frequency.value = 82;
+            g.gain.value = 0.5; [mO, sO].forEach(o => o.connect(d)); d.connect(g); g.connect(audio.destination);
+            [mO, sO].forEach(o => o.start());
+        } else if (mO) { [mO, sO].forEach(o => o.stop()); mO = null; if(sO){sO.stop(); sO=null;} }
+    }
+
+    function toggle() {
+        run = !run; document.getElementById('sBtn').innerText = run ? "PAUSE" : "START";
+        if (run) inv = setInterval(() => { 
+            gs ? time++ : time--; 
+            if(time <= 0 && !gs) { 
+                stop(); bz_auto(3); gs = true; time = 0; 
+                document.getElementById('status').innerText = "GOLDEN SCORE"; 
+                document.getElementById('status').style.color = "#f1c40f";
+                document.getElementById('timer').classList.add('is-golden'); // เปลี่ยนเป็นสีทอง
+            } 
+            update(); 
+        }, 1000);
+        else clearInterval(inv);
+    }
+
+    function add(p, t) {
+        if(!p) return types.forEach(type => { document.getElementById(`w-${type}-val`).innerText = s.w[type]; document.getElementById(`b-${type}-val`).innerText = s.b[type]; });
+        history.push(JSON.parse(JSON.stringify(s))); s[p][t]++;
+        if (t == 's' && s[p].s >= 3) { stop(); setTimeout(()=>alert("HANSOKU-MAKE!"), 100); }
+        else if (s[p].i || (s[p].w >= 2) || (gs && t != 's')) { stop(); setTimeout(()=>alert("IPPON!"), 100); }
+        add(null, null); 
+    }
+
+    function bz_auto(n) { for(let i=0; i<n; i++) setTimeout(() => { bz(1); setTimeout(() => bz(0), 500); }, i*700); }
+    function stop() { clearInterval(inv); run = false; document.getElementById('sBtn').innerText="START"; }
+    function st(sec) { if(!run) { time = sec; update(); document.getElementById('timer').classList.remove('is-golden'); gs=false; document.getElementById('status').innerText="REGULAR"; document.getElementById('status').style.color="#2ecc71";} }
+    function undo() { if(history.length) { s = history.pop(); add(null, null); } }
+    function update() { let m = Math.floor(Math.abs(time)/60), sec = Math.abs(time)%60; document.getElementById('timer').innerText = `${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}`; }
+</script>
+</body>
+</html>
